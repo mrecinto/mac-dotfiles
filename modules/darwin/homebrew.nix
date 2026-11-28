@@ -47,6 +47,7 @@
       "linearmouse"
       "nikitabobko/tap/aerospace"
       "rbstp/tap/heed"
+      "swift-shift"
     ];
     # Zen and Xournal++ already exist outside Brew. Do not adopt/overwrite them.
     # See README for restoring these on a clean Mac.
