@@ -86,7 +86,13 @@ if CommandLine.arguments.contains("--self-test") {
     precondition(quickReturn.hidden, "Keep the brief dismissal grace period")
     quickReturn.update(distance: 100, menuOpen: false, now: 1.16)
     precondition(!quickReturn.hidden, "Return promptly after the grace period")
-    print("Visibility, return ordering, and multi-monitor checks passed")
+    let item = try JSONDecoder().decode(WorkspaceItem.self, from: Data("""
+        {"bounding_rects":{"display-2":{"origin":[1940,-200],"size":[28,36]}}}
+        """.utf8))
+    precondition(item.bounds["display-2"]?.contains(CGPoint(x: 1950, y: -180)) == true)
+    precondition(item.bounds["display-2"]?.contains(CGPoint(x: 1968, y: -180)) == false)
+    precondition(item.bounds["display-1"] == nil)
+    print("Visibility, return ordering, and workspace drop geometry checks passed")
     exit(0)
 }
 
@@ -205,6 +211,127 @@ func queryDisplays() -> [BarDisplay]? {
     return displays
 }
 
+struct DragWindow {
+    let id: CGWindowID
+    let frame: CGRect
+
+    init?(_ window: [String: Any]) {
+        guard let id = window[kCGWindowNumber as String] as? CGWindowID,
+              let bounds = window[kCGWindowBounds as String] as? [String: Any],
+              let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
+        self.id = id
+        self.frame = frame
+    }
+
+    static func at(_ point: CGPoint) -> DragWindow? {
+        let windows = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+        ) as? [[String: Any]] ?? []
+        for window in windows where (window[kCGWindowLayer as String] as? Int) == 0 {
+            if let candidate = DragWindow(window), candidate.frame.contains(point) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    func moved(withPointerOffset offset: CGVector, to point: CGPoint) -> Bool {
+        let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]]
+        guard let window = windows?.first.flatMap(DragWindow.init),
+              window.id == id, window.frame.size == frame.size else { return false }
+        // Moving a title bar preserves the cursor's offset inside the window.
+        // Content drags and window resizing should never send a window away.
+        return hypot(window.frame.minX - frame.minX, window.frame.minY - frame.minY) >= 5
+            && abs(point.x - window.frame.minX - offset.dx) <= 12
+            && abs(point.y - window.frame.minY - offset.dy) <= 12
+    }
+}
+
+struct WorkspaceItem: Decodable {
+    struct Bounds: Decodable {
+        let origin: [CGFloat]
+        let size: [CGFloat]
+
+        func contains(_ point: CGPoint) -> Bool {
+            guard origin.count == 2, size.count == 2 else { return false }
+            return CGRect(x: origin[0], y: origin[1], width: size[0], height: size[1]).contains(point)
+        }
+    }
+
+    let bounds: [String: Bounds]
+
+    enum CodingKeys: String, CodingKey {
+        case bounds = "bounding_rects"
+    }
+}
+
+let aerospacePath = CommandLine.arguments.dropFirst(2).first ?? ""
+let workspaceDropQueue = DispatchQueue(label: "sketchybar.workspace-drop")
+func dropWindow(_ id: CGWindowID, at point: CGPoint, on display: BarDisplay) {
+    guard !aerospacePath.isEmpty else { return }
+    workspaceDropQueue.async {
+        for workspace in 1...10 {
+            guard let data = runBar(["--query", "space.\(workspace)"], captureOutput: true),
+                  let item = try? JSONDecoder().decode(WorkspaceItem.self, from: data),
+                  item.bounds["display-\(display.arrangementID)"]?.contains(point) == true
+            else { continue }
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: aerospacePath)
+            process.arguments = ["move-node-to-workspace", "--focus-follows-window",
+                                 "--window-id", String(id), String(workspace)]
+            do {
+                try process.run()
+                process.waitUntilExit()
+                if process.terminationStatus == 0 {
+                    runBar(["--trigger", "workspace_window_dropped"])
+                }
+            } catch { fputs("menu-bridge: \(error)\n", stderr) }
+            return
+        }
+    }
+}
+
+struct WorkspaceDrag {
+    let window: DragWindow
+    let offset: CGVector
+    var moved = false
+}
+
+var leftButtonWasDown = CGEventSource.buttonState(.combinedSessionState, button: .left)
+var lastDragPoint: CGPoint?
+var workspaceDrag: WorkspaceDrag?
+
+func updateWorkspaceDrag(at point: CGPoint) {
+    // The session can report event counter changes after the physical release.
+    let leftButtonDown = CGEventSource.buttonState(.combinedSessionState, button: .left)
+    defer { leftButtonWasDown = leftButtonDown }
+    if leftButtonDown && !leftButtonWasDown {
+        workspaceDrag = nil
+        lastDragPoint = point
+        // A click on the bar itself must never select a window beneath it.
+        if !displays.contains(where: { $0.distanceFromTop(point) < 36 }),
+           let window = DragWindow.at(point) {
+            let offset = CGVector(dx: point.x - window.frame.minX, dy: point.y - window.frame.minY)
+            workspaceDrag = WorkspaceDrag(window: window, offset: offset)
+        }
+        return
+    }
+    guard var candidate = workspaceDrag else { return }
+    if !candidate.moved && point != lastDragPoint {
+        lastDragPoint = point
+        candidate.moved = candidate.window.moved(withPointerOffset: candidate.offset, to: point)
+        workspaceDrag = candidate
+    }
+    if !leftButtonDown {
+        workspaceDrag = nil
+        if candidate.moved, let display = displays.first(where: {
+            $0.distanceFromTop(point) < 36 && !appliedHidden.contains($0.displayID)
+        }) {
+            dropWindow(candidate.window.id, at: point, on: display)
+        }
+    }
+}
+
 // Poll WindowServer event counters: global AppKit monitors can miss clicks
 // when this command-line helper has no NSApplication event loop.
 let clickTypes: [CGEventType] = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
@@ -247,8 +374,9 @@ restoreBars()
 let timer = DispatchSource.makeTimerSource(queue: .main)
 timer.schedule(deadline: .now(), repeating: .milliseconds(16), leeway: .milliseconds(2))
 timer.setEventHandler {
-    dismissPopupAfterOutsideClick()
     guard let mouse = CGEvent(source: nil)?.location else { return }
+    updateWorkspaceDrag(at: mouse)
+    dismissPopupAfterOutsideClick()
     let now = ProcessInfo.processInfo.systemUptime
     // Display notifications handle topology changes. Retry only if startup or
     // wake found no displays; avoid periodic IPC in the pointer tracking path.
@@ -279,7 +407,10 @@ timer.setEventHandler {
             bounds.contains(CGPoint(x: menu.minX + 1, y: menu.minY + 1))
         }
         var state = states[display.displayID] ?? VisibilityState()
-        state.update(distance: distance, menuOpen: menuOpen, now: now)
+        // Keep the numbered targets visible if a window reaches the top edge.
+        if workspaceDrag?.moved != true || state.hidden {
+            state.update(distance: distance, menuOpen: menuOpen, now: now)
+        }
         states[display.displayID] = state
     }
     let hidden = Set(displays.filter { states[$0.displayID]?.hidden == true }.map { $0.displayID })
@@ -311,6 +442,7 @@ timer.setEventHandler {
 timer.resume()
 
 let resetVisibility: (Notification) -> Void = { _ in
+    workspaceDrag = nil
     states.removeAll()
     pendingHide = nil
     appliedHidden = []

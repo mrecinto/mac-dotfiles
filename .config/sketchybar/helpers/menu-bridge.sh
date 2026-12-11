@@ -12,4 +12,4 @@ if [ ! -x "$cache_dir/sb-menu-bridge" ]; then
   sketchybar --bar hidden=off y_offset=0
   xcrun swiftc -O -module-cache-path "$build_root/modules" "$source_file" -o "$cache_dir/sb-menu-bridge"
 fi
-exec "$cache_dir/sb-menu-bridge" "$(command -v sketchybar)"
+exec "$cache_dir/sb-menu-bridge" "$(command -v sketchybar)" "$(command -v aerospace || true)"
