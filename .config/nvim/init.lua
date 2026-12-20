@@ -3,39 +3,7 @@
 -- author: Radley E. Sidwell-lewis
 -- ================================================================================================
 
--- theme & transparency
-
--- vim.cmd.colorscheme("sorbet") -- also good: sorbet, habermax, unokai
-
-
-local function update_theme()
-  local handle = io.popen("defaults read -g AppleInterfaceStyle 2>/dev/null")
-  local appearance = handle:read("*a")
-  handle:close()
-
-  if appearance:match("Dark") then
-    vim.opt.background = "dark"
-    vim.cmd.colorscheme("shine")
-  else
-    vim.opt.background = "light"
-    vim.cmd.colorscheme("shine")
-  end
-end
-
-update_theme()
-
-vim.api.nvim_set_hl(0, "Normal", { bg = "none" })
-vim.api.nvim_set_hl(0, "NormalNC", { bg = "none" })
-vim.api.nvim_set_hl(0, "EndOfBuffer", { bg = "none" })
-vim.api.nvim_set_hl(0, "NormalFloat", { bg = "none" })
-vim.api.nvim_set_hl(0, "FloatBorder", { bg = "none" })
-vim.api.nvim_set_hl(0, "SignColumn", { bg = "none" })
-vim.api.nvim_set_hl(0, "StatusLine", { bg = "none" })
-vim.api.nvim_set_hl(0, "StatusLineNC", { bg = "none" })
-vim.api.nvim_set_hl(0, "TabLine", { bg = "none" })
-vim.api.nvim_set_hl(0, "TabLineFill", { bg = "none", fg = "#767676" })
-vim.api.nvim_set_hl(0, "TabLineSel", { bg = "none" })
-vim.api.nvim_set_hl(0, "ColorColumn", { bg = "none" })
+require("wallpaper_theme")
 
 -- Basic settings
 vim.opt.number = true                              -- Line numbers

@@ -210,10 +210,17 @@ No menu bar hiding, prebuilt theme, or space integration is configured. Its upst
 review that manually before enabling it. No extra permissions are required by the
 single-label starter; future plugins may request access according to their commands.
 
+The SketchyBar appearance button switches macOS light/dark mode and each
+display's wallpaper. Keep one pair per folder under `~/Documents/Wallpapers`,
+such as `F37/F37-day.png` and `F37/F37-night.jpg`. Select either image in
+System Settings to choose the pair. Use separate words for `day`/`night` or
+`light`/`dark`. The last such word in the filename determines the mode.
+The button leaves the wallpaper alone if it can't identify a unique match.
+
 SketchyBar follows the main display's wallpaper automatically. Its hidden
-`wallpaper_theme` item checks every second and on wake, runs Matugen only when
-the image path or modification time changes, and reloads the bar with the new
-palette. Change wallpapers in System Settings as usual. Matugen is managed in
+`wallpaper_theme` item checks every ten seconds and on wake. When the wallpaper
+changes, the bar slides up, applies the new palette offscreen, and slides back
+down without restarting. Change wallpapers in System Settings as usual. Matugen is managed in
 `modules/home/packages.nix`; the palette template and fallback colors live in
 `.config/sketchybar/theme/`. Generated colors and the compiled AppKit wallpaper
 helper live in `~/Library/Caches/sketchybar-theme` (or `$XDG_CACHE_HOME`). If the
@@ -317,9 +324,16 @@ switch, avoiding repeated CLI launches. A kernel lock serializes history updates
 the existing four-line history files remain compatible. No extra daemon is needed.
 Measured command timings are in [the before/after report](docs/benchmarks/workspace-latency-optimized.md).
 
-Option-[ and Option-] cycle backward/forward through occupied numbered
-workspaces on the focused monitor, skipping empty workspaces and wrapping.
-Special workspaces remain accessible through their Option-letter shortcuts.
+Option-; toggles the special workspace row. Option-[ and Option-] cycle
+through occupied workspaces on the focused monitor in tab order, wrapping
+at either end. Only when the row is expanded does the cycle include
+W, A, S, D, I, O after the numbers. Option-letter shortcuts always work.
+
+Option-Shift-[ and Option-Shift-] swap the focused workspace with the
+adjacent tab in its group. Numbered tabs follow the visible bar order.
+Expand the special row to swap letter slots, including empty ones.
+Labels stay in place, focus follows the workspace, and swaps stop at
+the ends of each group. Clicks and shortcuts follow the updated order.
 
 Option-Control-Shift-1 through 9 moves all windows from the current workspace
 to that numbered workspace and follows them; 0 targets workspace 10. This also
@@ -351,7 +365,15 @@ The dark variant uses the bar palette; the light variant is generated from the
 wallpaper accent and cached by accent/template/version. Zen and SketchyBar keep
 their existing dark palettes.
 
+Drag a Zen tab onto a numbered workspace, an expanded letter workspace, or
+the + button. When Zen detaches the tab, SketchyBar sends its new window to
+the target and follows it. If Zen keeps the tab in its original window,
+SketchyBar leaves that window in place.
+
 SketchyBar draws its gradient inside each monitor's bar bounds, preventing
 background strips from spilling onto adjacent displays with different positions.
-Revealing the native macOS menu bar hides SketchyBar only on that monitor; other
-monitors keep their bars. Visibility resets when monitors change or the Mac wakes.
+Touching the top edge starts a brief check for the native macOS menu bar.
+SketchyBar slides up only when the native bar appears on that monitor. It
+slides back down after the native bar and its menus disappear. These slides
+run even with Reduce Motion enabled. Visibility resets when monitors change
+or the Mac wakes.

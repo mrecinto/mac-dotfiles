@@ -10,12 +10,9 @@ struct VisibilityState {
     var hidden = false
     var clearSince: TimeInterval?
 
-    mutating func update(distance: CGFloat, menuOpen: Bool, now: TimeInterval) {
-        // Only entering the top edge can hide the bar.
-        if !hidden {
-            if distance >= 0 && distance <= 1 { hidden = true }
-            clearSince = nil
-        } else if distance <= revealDistance || menuOpen {
+    mutating func update(barVisible: Bool, menuOpen: Bool, now: TimeInterval) {
+        if barVisible || (hidden && menuOpen) {
+            hidden = true
             clearSince = nil
         } else {
             if clearSince == nil { clearSince = now }
@@ -28,7 +25,17 @@ struct VisibilityState {
 }
 
 if CommandLine.arguments.contains("--self-test") {
+    let zen = ZenDetach(pid: 70, existing: [1, 2])
+    precondition(zen.detachedID("1 70") == nil)
+    precondition(zen.detachedID("2 70") == nil)
+    precondition(zen.detachedID("3 71") == nil)
+    precondition(zen.detachedID("") == nil)
+    precondition(zen.detachedID("3 70\n") == 3)
     testWorkspaceAudio()
+    testAttention()
+    let compacted = compactedOrder(["3","1","2","4"], shown: ["3","2","S"])
+    precondition(compacted == ["3","2","1","4"])
+    precondition(compactedOrder(compacted, shown: ["3","2","1"]) == compacted)
     precondition(reportedBadge("(14) Inbox") == "14")
     precondition(reportedBadge("Unread: 144") == "99+")
     precondition(reportedBadge("0 unread") == nil)
@@ -51,19 +58,27 @@ if CommandLine.arguments.contains("--self-test") {
     precondition(hoverTest.update(inside: false, expanded: true, now: 2) == nil)
     precondition(hoverTest.update(inside: false, expanded: true, now: 2.121) == false)
     var state = VisibilityState()
-    state.update(distance: 20, menuOpen: false, now: 0)
+    state.update(barVisible: false, menuOpen: false, now: 0)
     precondition(!state.hidden, "SketchyBar must remain clickable")
-    state.update(distance: 200, menuOpen: true, now: 1)
+    state.update(barVisible: false, menuOpen: true, now: 1)
     precondition(!state.hidden, "Unrelated popups must not hide SketchyBar")
-    state.update(distance: 0, menuOpen: false, now: 2)
-    precondition(state.hidden, "The top edge must reveal native menus")
-    state.update(distance: 200, menuOpen: true, now: 3)
+    state.update(barVisible: false, menuOpen: false, now: 1.9)
+    precondition(!state.hidden, "Edge contact alone must leave the bar clickable")
+    state.update(barVisible: true, menuOpen: false, now: 2)
+    precondition(state.hidden, "The visible macOS menu bar must take priority")
+    state.update(barVisible: false, menuOpen: true, now: 3)
     precondition(state.hidden, "An open native menu must stay usable")
-    state.update(distance: 200, menuOpen: false, now: 4)
-    state.update(distance: 200, menuOpen: false, now: 4.4)
+    state.update(barVisible: false, menuOpen: false, now: 4)
+    state.update(barVisible: false, menuOpen: false, now: 4.4)
     precondition(!state.hidden, "The bar must return after menu dismissal")
     let displays = [BarDisplay(arrangementID: 1, displayID: 10, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080)),
                     BarDisplay(arrangementID: 2, displayID: 20, frame: CGRect(x: 1920, y: -200, width: 1440, height: 900))]
+    var menus = NativeMenus()
+    menus.bars = [CGRect(x: 0, y: -30, width: 1920, height: 30)]
+    precondition(!menus.visible(on: displays[0].frame))
+    menus.bars[0].origin.y = -15
+    precondition(menus.visible(on: displays[0].frame))
+    precondition(!menus.visible(on: displays[1].frame))
     precondition(visibilityArguments(displays: displays, hidden: [10])
         == ["--bar", "hidden=off", "display=2", "y_offset=0"],
         "Revealing menus on screen 1 must keep screen 2 visible")
@@ -76,7 +91,7 @@ if CommandLine.arguments.contains("--self-test") {
         .contains("hidden=on"), "Both screens may independently show menus")
     for x in [0.0, 1600, 1800, 1919.9] {
         precondition(displays[0].distanceFromTop(CGPoint(x: x, y: 0)) == 0,
-            "The full top edge, including status icons, must hide the bar")
+            "The full top edge, including status icons, must detect edge contact")
     }
     precondition(displays[0].distanceFromTop(CGPoint(x: 1920, y: 0)) == .infinity,
         "The next monitor must not trigger this bar")
@@ -84,12 +99,12 @@ if CommandLine.arguments.contains("--self-test") {
         "Offset monitors must include their right edge")
     var first = VisibilityState()
     var second = VisibilityState()
-    first.update(distance: 0, menuOpen: false, now: 0)
-    second.update(distance: .infinity, menuOpen: false, now: 0)
+    first.update(barVisible: true, menuOpen: false, now: 0)
+    second.update(barVisible: false, menuOpen: false, now: 0)
     precondition(first.hidden && !second.hidden, "Screen state must be independent")
-    first.update(distance: .infinity, menuOpen: false, now: 1)
-    second.update(distance: 0, menuOpen: false, now: 1)
-    first.update(distance: .infinity, menuOpen: false, now: 1.4)
+    first.update(barVisible: false, menuOpen: false, now: 1)
+    second.update(barVisible: true, menuOpen: false, now: 1)
+    first.update(barVisible: false, menuOpen: false, now: 1.4)
     precondition(!first.hidden && second.hidden, "Moving screens must restore the old bar")
     let returning = returnArguments(displays: displays, hidden: [20], offset: -40, frames: 9)
     precondition(Array(returning.prefix(5)) == ["--bar", "y_offset=-40", "--bar", "hidden=off", "display=1"],
@@ -99,11 +114,11 @@ if CommandLine.arguments.contains("--self-test") {
     precondition(Array(returning.suffix(2)) == ["--trigger", "bar_revealed"],
         "Returning must refresh workspace state without blocking the slide")
     var quickReturn = VisibilityState()
-    quickReturn.update(distance: 0, menuOpen: false, now: 0)
-    quickReturn.update(distance: 100, menuOpen: false, now: 1)
-    quickReturn.update(distance: 100, menuOpen: false, now: 1.1)
+    quickReturn.update(barVisible: true, menuOpen: false, now: 0)
+    quickReturn.update(barVisible: false, menuOpen: false, now: 1)
+    quickReturn.update(barVisible: false, menuOpen: false, now: 1.1)
     precondition(quickReturn.hidden, "Keep the brief dismissal grace period")
-    quickReturn.update(distance: 100, menuOpen: false, now: 1.16)
+    quickReturn.update(barVisible: false, menuOpen: false, now: 1.16)
     precondition(!quickReturn.hidden, "Return promptly after the grace period")
     let item = try JSONDecoder().decode(WorkspaceItem.self, from: Data("""
         {"bounding_rects":{"display-2":{"origin":[1940,-200],"size":[28,36]}}}
@@ -152,20 +167,36 @@ struct BarDisplay: Decodable {
     }
 }
 
-// WindowServer and SketchyBar frames use top-left screen coordinates. Use the
-// bar's reported frame for hit testing so its entire width shares one geometry.
-func nativeMenuBounds() -> [CGRect] {
-    guard let windows = CGWindowListCopyWindowInfo(
-        [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
-    ) as? [[String: Any]] else { return [] }
-    return windows.compactMap { window in
-        let layer = window[kCGWindowLayer as String] as? Int ?? 0
-        let owner = window[kCGWindowOwnerName as String] as? String ?? ""
-        guard layer == Int(CGWindowLevelForKey(.popUpMenuWindow)),
-              owner.lowercased() != "sketchybar",
-              let bounds = window[kCGWindowBounds as String] as? [String: Any]
-        else { return nil }
-        return CGRect(dictionaryRepresentation: bounds as CFDictionary)
+struct NativeMenus {
+    var bars: [CGRect] = []
+    var popups: [CGRect] = []
+
+    func visible(on screen: CGRect) -> Bool {
+        bars.contains { bar in
+            abs(bar.minX - screen.minX) <= 1 && abs(bar.width - screen.width) <= 1 &&
+            bar.minY <= screen.minY + 1 && bar.maxY >= screen.minY + bar.height / 3
+        }
+    }
+
+    static func snapshot() -> NativeMenus? {
+        guard let windows = CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
+        ) as? [[String: Any]] else { return nil }
+        let main = Int(CGWindowLevelForKey(.mainMenuWindow))
+        let popup = Int(CGWindowLevelForKey(.popUpMenuWindow))
+        var result = NativeMenus()
+        for window in windows {
+            guard let layer = window[kCGWindowLayer as String] as? Int,
+                  layer == main || layer == popup,
+                  (window[kCGWindowOwnerName as String] as? String)?.lowercased() != "sketchybar",
+                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                  !frame.isEmpty else { continue }
+            if layer == main { result.bars.append(frame) }
+            else { result.popups.append(frame) }
+        }
+        return result
     }
 }
 
@@ -224,6 +255,7 @@ func queryDisplays() -> [BarDisplay]? {
 }
 
 struct DragWindow {
+    let pid: pid_t
     let id: CGWindowID
     let frame: CGRect
 
@@ -231,6 +263,7 @@ struct DragWindow {
         guard let id = window[kCGWindowNumber as String] as? CGWindowID,
               let bounds = window[kCGWindowBounds as String] as? [String: Any],
               let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
+        self.pid = window[kCGWindowOwnerPID as String] as? pid_t ?? 0
         self.id = id
         self.frame = frame
     }
@@ -279,9 +312,9 @@ struct WorkspaceItem: Decodable {
 
 let aerospacePath = CommandLine.arguments.dropFirst(2).first ?? ""
 let workspaceDropQueue = DispatchQueue(label: "sketchybar.workspace-drop")
-let tabs = WorkspaceBar()
 let specialWorkspaces = ["W", "A", "S", "D", "I", "O"]
-let specialItems = specialWorkspaces.map { "special.\($0)" }
+let tabs = WorkspaceBar()
+var specialItems: [String] { tabs.letters.map { "special.\($0)" } }
 struct SpecialHover {
     var entered: TimeInterval?
     var left: TimeInterval?
@@ -392,6 +425,7 @@ final class TabFeedback {
             tabs.redisplay()
         }
         guard pressed, let name = hit else { return }
+        if name == "appearance" { return } // The click script handles its own animation.
         // Explicit tab feedback stays local even when system motion is reduced.
         // Compress in two frames, then overshoot slightly and settle in seven.
         // Only change the background, leaving the hit box and nearby tabs fixed.
@@ -406,6 +440,10 @@ let feedback = TabFeedback()
 let spark = Spark()
 var specialPinned = false
 var specialExpanded = false
+// Share expansion with the bracket shortcuts without querying the bar on each press.
+let expansionMarker = FileManager.default.homeDirectoryForCurrentUser
+    .appendingPathComponent("Library/Caches/aerospace-special-expanded")
+try? FileManager.default.removeItem(at: expansionMarker)
 var expandedForDrag = false
 var finishSpecialCollapse: TimeInterval?
 
@@ -426,6 +464,11 @@ func setSpecialExpanded(_ expanded: Bool) {
     }
     guard arguments.isEmpty || runBar(arguments) != nil else { return }
     specialExpanded = expanded
+    if expanded {
+        try? String(getpid()).write(to: expansionMarker, atomically: true, encoding: .utf8)
+    } else {
+        try? FileManager.default.removeItem(at: expansionMarker)
+    }
     specialBounds = nil
     if !expanded { hover = SpecialHover(suppressed: true) }
     spark.turn(open: expanded)
@@ -445,13 +488,60 @@ func itemContains(_ name: String, point: CGPoint, display: BarDisplay) -> Bool {
     return item.bounds["display-\(display.arrangementID)"]?.contains(point) == true
 }
 
-func dropWindow(_ id: CGWindowID, into workspace: String) {
+// Zen tears off a tab on mouse-up. Capture even offscreen windows before
+// release so an existing Zen window gaining focus cannot be mistaken for it.
+struct ZenDetach {
+    let pid: pid_t
+    let existing: Set<CGWindowID>
+
+    static func capture(_ source: DragWindow) -> ZenDetach? {
+        guard NSRunningApplication(processIdentifier: source.pid)?.bundleIdentifier == "app.zen-browser.zen",
+              let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]]
+        else { return nil }
+        let ids = Set(windows.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+        guard ids.contains(source.id) else { return nil }
+        return ZenDetach(pid: source.pid, existing: ids)
+    }
+
+    func detachedID(_ focused: String) -> CGWindowID? {
+        let fields = focused.split(whereSeparator: { $0.isWhitespace })
+        guard fields.count == 2, pid_t(fields[1]) == pid,
+              let id = CGWindowID(fields[0]), !existing.contains(id) else { return nil }
+        return id
+    }
+
+    func waitForWindow() -> CGWindowID? {
+        // Only run after a drop on a valid target, off the pointer tracking queue.
+        for delay in [0.04, 0.06, 0.09, 0.14, 0.2, 0.3, 0.4] {
+            Thread.sleep(forTimeInterval: delay)
+            let query = Process(), pipe = Pipe()
+            query.executableURL = URL(fileURLWithPath: aerospacePath)
+            query.arguments = ["list-windows", "--focused", "--format", "%{window-id} %{app-pid}"]
+            query.standardOutput = pipe
+            do { try query.run() } catch { return nil }
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            query.waitUntilExit()
+            if query.terminationStatus == 0,
+               let id = detachedID(String(decoding: data, as: UTF8.self)) { return id }
+        }
+        return nil
+    }
+}
+
+func dropWindow(_ drag: WorkspaceDrag, into workspace: String) {
     guard !aerospacePath.isEmpty else { return }
     workspaceDropQueue.async {
+        guard let id = drag.moved ? drag.window.id : drag.zen?.waitForWindow() else { return }
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: aerospacePath)
-        process.arguments = ["move-node-to-workspace", "--focus-follows-window",
-                             "--window-id", String(id), workspace]
+        if workspace == "space_new" {
+            process.executableURL = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent(".config/aerospace/scripts/workspace.sh")
+            process.arguments = ["drop-new", String(id)]
+        } else {
+            process.executableURL = URL(fileURLWithPath: aerospacePath)
+            process.arguments = ["move-node-to-workspace", "--focus-follows-window",
+                                 "--window-id", String(id), workspace]
+        }
         do {
             try process.run()
             process.waitUntilExit()
@@ -466,6 +556,9 @@ struct WorkspaceDrag {
     let window: DragWindow
     let offset: CGVector
     var moved = false
+    var checkedZen = false
+    var zen: ZenDetach?
+    var canDrop: Bool { moved || zen != nil }
 }
 
 var leftButtonWasDown = CGEventSource.buttonState(.combinedSessionState, button: .left)
@@ -595,9 +688,15 @@ func updateWorkspaceDrag(at point: CGPoint) {
     if !candidate.moved && point != lastDragPoint {
         lastDragPoint = point
         candidate.moved = candidate.window.moved(withPointerOffset: candidate.offset, to: point)
+        // Snapshot during the drag, even if release is the first sample on the bar.
+        if leftButtonDown && !candidate.moved && !candidate.checkedZen &&
+            point.y < candidate.window.frame.minY + candidate.offset.dy - 8 {
+            candidate.checkedZen = true
+            candidate.zen = ZenDetach.capture(candidate.window)
+        }
         workspaceDrag = candidate
     }
-    let display = candidate.moved ? displays.first(where: {
+    let display = candidate.canDrop ? displays.first(where: {
         $0.distanceFromTop(point) < CGFloat(barHeight) && !appliedHidden.contains($0.displayID)
     }) : nil
     if leftButtonDown {
@@ -613,13 +712,9 @@ func updateWorkspaceDrag(at point: CGPoint) {
             itemContains("special.\($0)", point: point, display: display)
         } : nil
         let target = letter ?? numberedTab(at: point, on: display)
-        if let target { dropWindow(candidate.window.id, into: target) }
+        if let target { dropWindow(candidate, into: target) }
         else if itemContains("space_new", point: point, display: display) {
-            let process = Process()
-            process.executableURL = FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent(".config/aerospace/scripts/workspace.sh")
-            process.arguments = ["drop-new", String(candidate.window.id)]
-            try? process.run()
+            dropWindow(candidate, into: "space_new")
         }
         if letter != nil { setSpecialExpanded(false) }
     }
@@ -631,7 +726,7 @@ fputs("menu-bridge: connected to \(displays.count) displays\n", stderr)
 var states: [CGDirectDisplayID: VisibilityState] = [:]
 // SketchyBar animation durations are 60 Hz frame counts. Keep the bar alive
 // throughout the slide; changing display/hidden before it finishes cuts it off.
-let slideFrames = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 11
+let slideFrames = 11
 let returnFrames = slideFrames
 let slideDuration = Double(slideFrames) / 60
 let slideOffset = -Int(revealDistance)
@@ -639,8 +734,53 @@ var manuallyHidden = false
 var appliedHidden: Set<CGDirectDisplayID> = []
 var pendingHide: (displays: Set<CGDirectDisplayID>, deadline: TimeInterval)?
 var nextDisplayRetry = ProcessInfo.processInfo.systemUptime + 2
-var cachedMenuBounds: [CGRect] = []
+var nativeMenus = NativeMenus()
+var probeUntil: TimeInterval = 0
 var nextMenuCheck: TimeInterval = 0
+// Serialize palette changes with the existing menu visibility animation.
+var changingPalette = false
+var palettePending = false
+
+func changePalette() {
+    palettePending = true
+    guard !changingPalette, pendingHide == nil else { return }
+    palettePending = false
+    guard let cache = ProcessInfo.processInfo.environment["THEME_CACHE"],
+          let file = try? String(contentsOfFile: cache + "/colors.sh", encoding: .utf8) else { return }
+    var colors = [String: String]()
+    for line in file.split(separator: "\n") {
+        let pair = line.split(separator: "=", maxSplits: 1)
+        if pair.count == 2 { colors[String(pair[0])] = String(pair[1]) }
+    }
+    guard let normal = colors["ON_BACKGROUND"], let edge = colors["SURFACE_VARIANT"],
+          let background = colors["BACKGROUND"] else { return }
+
+    changingPalette = true
+    // This user-requested transition is independent of automatic menu motion.
+    let frames = 14
+    let animate = appliedHidden.count < displays.count
+    if animate {
+        runBar(["--animate", "sin", String(frames), "--bar", "y_offset=\(slideOffset)"])
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + (animate ? Double(frames + 2) / 60 : 0)) {
+        var args = ["--bar", "image=\(cache)/gradient.png", "image.scale=0.5",
+                    "--set", "space_new", "background.border_color=\(edge)"]
+        for name in ["space_new", "clock", "volume", "network", "battery.time"] {
+            args += ["--set", name, "icon.color=\(normal)", "label.color=\(normal)"]
+        }
+        for name in ["battery", "bluetooth"] {
+            args += ["--set", name, "popup.background.color=\(background)",
+                     "popup.background.border_color=\(edge)"]
+        }
+        runBar(args + ["--trigger", "palette_applied"])
+        tabs.applyPalette(colors)
+        if animate {
+            runBar(["--animate", "sin", String(frames), "--bar", "y_offset=0"])
+        }
+        changingPalette = false
+    }
+}
+
 restoreBars()
 let timer = DispatchSource.makeTimerSource(queue: .main)
 timer.schedule(deadline: .now(), repeating: .milliseconds(16), leeway: .milliseconds(2))
@@ -661,36 +801,35 @@ timer.setEventHandler {
         displays = queryDisplays() ?? []
         nextDisplayRetry = now + 2
     }
-    // Inside the top strip, a hidden bar stays hidden regardless of menu state.
-    // Scan WindowServer only when the cursor leaves and dismissal is possible.
-    let needsMenuCheck = displays.contains { display in
-        guard states[display.displayID]?.hidden == true else { return false }
-        return display.distanceFromTop(mouse) > revealDistance
+    // A top-edge touch only arms detection. Allow a delayed macOS reveal
+    // after the pointer has moved away, then stop querying while idle.
+    if displays.contains(where: { $0.distanceFromTop(mouse) <= 1 }) {
+        probeUntil = now + 0.65
     }
-    if needsMenuCheck {
+    if now < probeUntil || states.values.contains(where: { $0.hidden }) {
         if now >= nextMenuCheck {
-            cachedMenuBounds = nativeMenuBounds()
-            nextMenuCheck = now + 0.05
+            if let snapshot = NativeMenus.snapshot() { nativeMenus = snapshot }
+            nextMenuCheck = now + (nativeMenus.bars.isEmpty ? 0.04 : 0.08)
         }
     } else {
-        cachedMenuBounds = []
+        nativeMenus = NativeMenus()
         nextMenuCheck = 0
     }
-    let menuBounds = cachedMenuBounds
     for display in displays {
         let bounds = display.frame
-        let distance = display.distanceFromTop(mouse)
-        let menuOpen = menuBounds.contains { menu in
+        let menuOpen = nativeMenus.popups.contains { menu in
             bounds.contains(CGPoint(x: menu.minX + 1, y: menu.minY + 1))
         }
         var state = states[display.displayID] ?? VisibilityState()
         // Keep the numbered targets visible if a window reaches the top edge.
-        if (workspaceDrag?.moved != true && tabDrag == nil) || state.hidden {
-            state.update(distance: distance, menuOpen: menuOpen, now: now)
+        if (workspaceDrag?.canDrop != true && tabDrag == nil) || state.hidden {
+            state.update(barVisible: nativeMenus.visible(on: bounds), menuOpen: menuOpen, now: now)
         }
         states[display.displayID] = state
     }
     let hidden = Set(displays.filter { manuallyHidden || states[$0.displayID]?.hidden == true }.map { $0.displayID })
+    if palettePending && pendingHide == nil { changePalette() }
+    guard !changingPalette else { return }
     if let pending = pendingHide, pending.displays != hidden {
         // Reverse an interrupted reveal without leaving the bar offscreen.
         pendingHide = nil
@@ -733,7 +872,8 @@ let resetVisibility: (Notification) -> Void = { _ in
     states.removeAll()
     pendingHide = nil
     appliedHidden = []
-    cachedMenuBounds = []
+    nativeMenus = NativeMenus()
+    probeUntil = 0
     nextMenuCheck = 0
     restoreBars()
     displays = queryDisplays() ?? []
@@ -750,11 +890,12 @@ let screenObserver = NotificationCenter.default.addObserver(
 
 // Click scripts signal the helper so clicks and window drags share one state.
 var signalSources: [DispatchSourceSignal] = []
-for sig in [SIGTERM, SIGINT, SIGUSR1, SIGWINCH, SIGURG] {
+for sig in [SIGTERM, SIGINT, SIGUSR1, SIGUSR2, SIGWINCH, SIGURG] {
     signal(sig, SIG_IGN)
     let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
     source.setEventHandler {
         switch sig {
+        case SIGUSR2: changePalette()
         case SIGWINCH: tabs.refresh()
         case SIGURG: manuallyHidden.toggle()
         case SIGUSR1:

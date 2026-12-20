@@ -56,17 +56,68 @@ class AeroSpace:
         return answer['stdout'].strip()
 
 
-def tab_order():
+def order_path(special):
+    name = 'aerospace-special-order' if special else 'aerospace-tab-order'
+    return os.path.expanduser('~/Library/Caches/' + name)
+
+
+def tab_order(special=False):
     """Shared with SketchyBar. History always stores native workspace IDs."""
+    default = SPECIAL if special else NUMBERED
     try:
-        with open(os.path.expanduser('~/Library/Caches/aerospace-tab-order')) as saved:
+        with open(order_path(special)) as saved:
             order = tuple(saved.read().split())
     except (OSError, UnicodeError):
-        return NUMBERED
-    return order if sorted(order) == sorted(NUMBERED) else NUMBERED
+        return default
+    return order if sorted(order) == sorted(default) else default
+
+
+def swap_tab(client, current, direction):
+    special = current in SPECIAL
+    if special and not specials_expanded():
+        return
+    order = list(tab_order(special))
+    if special:
+        shown = order
+    else:
+        visible = client.command('list-workspaces', '--monitor', 'all', '--visible').splitlines()
+        active = occupied_workspaces(client).union(visible)
+        shown = [sid for sid in order if sid in active]
+    if current not in shown:
+        return
+    neighbor = shown.index(current) + (1 if direction == 'right' else -1)
+    if not 0 <= neighbor < len(shown):
+        return
+    i, j = order.index(current), order.index(shown[neighbor])
+    order[i], order[j] = order[j], order[i]
+    path = order_path(special)
+    temporary = path + '.' + str(os.getpid())
+    try:
+        with open(temporary, 'w') as saved:
+            saved.write(' '.join(order))
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    import subprocess
+    subprocess.run(['/usr/bin/pkill', '-WINCH', '-x', 'sb-menu-bridge'], check=False)
+
+
+def specials_expanded():
+    try:
+        with open(os.path.expanduser('~/Library/Caches/aerospace-special-expanded')) as marker:
+            pid = int(marker.read())
+        if pid <= 0:
+            return False
+        os.kill(pid, 0)  # Ignore stale markers left by a stopped bridge.
+        return True
+    except (OSError, ValueError, OverflowError):
+        return False
 
 
 def label(sid, order):
+    if sid in SPECIAL:
+        return SPECIAL[tab_order(True).index(sid)]
     return str(order.index(sid) + 1) if sid in order else sid
 
 
@@ -77,7 +128,9 @@ def validate(action, target):
         return
     if action in ('numbered', 'slot', 'move', 'group') and target in NUMBERED:
         return
-    if action == 'special' and target in SPECIAL:
+    if action in ('special', 'letter', 'move-letter') and target in SPECIAL:
+        return
+    if action == 'swap' and target in ('left', 'right'):
         return
     if action == 'occupied' and target in ('next', 'prev'):
         return
@@ -92,6 +145,12 @@ def occupied_workspaces(client, monitor='all'):
 
 def navigate(client, action, target, state_dir):
     """Called under the process lock; failed switches never commit new history."""
+    if action in ('letter', 'move-letter'):
+        target = tab_order(True)[SPECIAL.index(target)]
+        if action == 'move-letter':
+            client.command('move-node-to-workspace', target)
+            return
+        action = 'special'
     if action == 'move':
         client.command('move-node-to-workspace', tab_order()[int(target) - 1])
         return
@@ -99,6 +158,9 @@ def navigate(client, action, target, state_dir):
     current, separator, monitor = focused.partition('|')
     if not separator or not current or not monitor.isdigit():
         raise RuntimeError('Invalid focused workspace/monitor reply')
+    if action == 'swap':
+        swap_tab(client, current, target)
+        return
     state_path = os.path.join(state_dir, 'monitor-' + monitor)
     try:
         with open(state_path) as saved:
@@ -132,7 +194,7 @@ def navigate(client, action, target, state_dir):
         # Never summon another display's visible or occupied workspace.
         busy = occupied_workspaces(client)
         if not window and current in NUMBERED and current not in busy:
-            return
+            return current
         busy.update(client.command('list-workspaces', '--monitor', 'all', '--visible').splitlines())
         target = next((sid for sid in tab_order() if sid not in busy and sid != current), '')
         if not target:
@@ -144,13 +206,13 @@ def navigate(client, action, target, state_dir):
     if action == 'occupied':
         occupied = occupied_workspaces(client, monitor)
         step = 1 if target == 'next' else -1
-        order = tab_order()
+        order = tab_order() + (tab_order(True) if specials_expanded() else ())
         index = order.index(current) if current in order else (-1 if step == 1 else len(order))
         target = next((order[(index + step * n) % len(order)] for n in range(1, len(order) + 1)
                        if order[(index + step * n) % len(order)] in occupied), '')
-        if not target:
+        if not target or target == current:
             return
-        action = 'numbered'
+        action = 'special' if target in SPECIAL else 'numbered'
 
     destination = ''
     if action == 'numbered':
@@ -190,7 +252,7 @@ def navigate(client, action, target, state_dir):
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
-
+    return destination
 
 def close_workspace(client, target):
     """Only close windows still in the confirmed workspace, never late arrivals."""
@@ -242,6 +304,9 @@ def main():
     if len(sys.argv) not in (2, 3):
         raise ValueError('Expected workspace action and optional destination')
     action, target = sys.argv[1], sys.argv[2] if len(sys.argv) == 3 else ''
+    search = action == 'new-search'
+    if search:
+        action = 'new'
     validate(action, target)
     if action == 'group':
         script = os.path.join(os.path.dirname(__file__), 'move-workspace-windows.sh')
@@ -268,9 +333,13 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX)
         client = AeroSpace(path)
         try:
-            navigate(client, action, target, state_dir)
+            destination = navigate(client, action, target, state_dir)
         finally:
             client.close()
+
+    if search and destination:
+        os.execl('/usr/bin/osascript', 'osascript', '-e',
+                 'tell application "System Events" to key code 49 using command down')
 
 
 if __name__ == '__main__':

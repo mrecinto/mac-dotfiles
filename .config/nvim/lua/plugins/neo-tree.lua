@@ -21,25 +21,7 @@ return {
                 },
             })
 
-            -- Ctrl + E toggles floating file explorer
--- vim.keymap.set("n", "<D-;>", "<cmd>Neotree toggle float<CR>", {
---     desc = "Toggle Neo-tree",
--- })
-vim.keymap.set("n", "\\", "<cmd>Neotree toggle float<CR>", {
-desc = "Toggle Neo-tree",
-})
-
--- Previous / next buffer
-vim.keymap.set("n", "<C-h>", "<cmd>BufferLineCyclePrev<CR>")
-vim.keymap.set("n", "<C-l>", "<cmd>BufferLineCycleNext<CR>")
-
--- Jump to buffer 1-9
-for i = 1, 9 do
-    vim.keymap.set("n", "<C-" .. i .. ">", "<cmd>BufferLineGoToBuffer " .. i .. "<CR>")
-end
+            require("file_navigation").setup()
         end,
     },
-    vim.keymap.set("n", "<C-w>", "<cmd>bdelete<CR>", {
-    desc = "Close current buffer",
-})
 }

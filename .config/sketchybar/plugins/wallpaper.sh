@@ -1,20 +1,37 @@
 #!/bin/sh
-# Invoked by SketchyBar every second; generate only when the image changes.
+# The appearance button also refreshes the palette after switching images.
 set -eu
 export PATH="$HOME/.nix-profile/bin:/etc/profiles/per-user/$USER/bin:/opt/homebrew/bin:/usr/bin:/bin:$PATH"
 . "$CONFIG_DIR/theme/colors.sh"
 mkdir -p "$THEME_CACHE"
-# A failed check releases the lock and is retried on the next tick.
-mkdir "$THEME_CACHE/lock" 2>/dev/null || exit 0
-trap 'rmdir "$THEME_CACHE/lock"' EXIT
-command -v matugen >/dev/null || exit 0
+mode=
+if [ "${1:-}" = --toggle ]; then
+  mode=$(osascript -e 'tell application "System Events" to tell appearance preferences
+    set dark mode to not dark mode
+    return dark mode
+  end tell')
+fi
 source_file="$CONFIG_DIR/helpers/wallpaper.swift"
 version=$(cksum < "$source_file" | awk '{print $1}')
 helper="$THEME_CACHE/wallpaper-$version"
 if [ ! -x "$helper" ]; then
-  xcrun swiftc -O -module-cache-path "$THEME_CACHE/modules" "$source_file" -o "$helper"
+  xcrun swiftc -O -module-cache-path "$THEME_CACHE/modules" "$source_file" -o "$helper.$$"
+  mv "$helper.$$" "$helper"
 fi
-wallpaper=$("$helper")
+if [ -n "$mode" ]; then
+  wallpaper=$("$helper" "$mode")
+fi
+# A failed check releases the lock and is retried on the next tick.
+# A click can overlap a scheduled check. Only clicks wait for the lock.
+attempts=0
+while ! mkdir "$THEME_CACHE/lock" 2>/dev/null; do
+  [ -n "$mode" ] && [ "$attempts" -lt 20 ] || exit 0
+  attempts=$((attempts + 1))
+  sleep 0.05
+done
+trap 'rmdir "$THEME_CACHE/lock"' EXIT
+command -v matugen >/dev/null || exit 0
+[ -n "$mode" ] || wallpaper=$("$helper")
 [ -f "$wallpaper" ] || exit 0
 signature=$( { printf '%s\n' "$wallpaper"; stat -f '%m:%z' "$wallpaper"; cksum < "$CONFIG_DIR/theme/colors.template"; cksum < "$CONFIG_DIR/plugins/wallpaper.sh"; cksum < "$CONFIG_DIR/helpers/app-colors.sh"; cksum < "$CONFIG_DIR/theme/ghostty-light.template"; cksum < "$CONFIG_DIR/theme/ghostty-light.palette"; cksum < "$CONFIG_DIR/theme/ghostty-dark.palette"; } | shasum -a 256)
 [ ! -r "$THEME_CACHE/signature" ] || [ "$signature" != "$(cat "$THEME_CACHE/signature")" ] || exit 0
@@ -48,6 +65,8 @@ fi
 cp "$palette" "$THEME_CACHE/colors.next.sh"
 mv "$THEME_CACHE/colors.next.sh" "$THEME_CACHE/colors.sh"
 sh "$CONFIG_DIR/helpers/app-colors.sh"
-sketchybar --reload
+# Prepare the gradient before moving the bar so rendering never delays its return.
+BAR_HEIGHT="${BAR_HEIGHT:-44}" sh "$CONFIG_DIR/helpers/gradient.sh"
+sketchybar --trigger palette_changed
 # Commit the signature only after applying the palette succeeds.
 printf '%s\n' "$signature" > "$THEME_CACHE/signature"

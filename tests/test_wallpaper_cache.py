@@ -16,6 +16,7 @@ class WallpaperCache(unittest.TestCase):
             shutil.copytree(repo / '.config/sketchybar', config)
             # This test isolates wallpaper cache behavior from app integrations.
             (config / 'helpers/app-colors.sh').write_text('#!/bin/sh\nexit 0\n')
+            (config / 'helpers/gradient.sh').write_text('#!/bin/sh\nexit 0\n')
             cache = root / 'cache/sketchybar-theme'
             cache.mkdir(parents=True)
             bins = root / '.nix-profile/bin'
@@ -48,7 +49,7 @@ SURFACE_TINT=0xffa4d396
 ERROR=0xffffb4ab
 PALETTE
 ''')
-            executable(bins / 'sketchybar', 'printf "apply\\n" >> "$TEST_CALLS"\n')
+            executable(bins / 'sketchybar', '[ "$*" = "--trigger palette_changed" ] || exit 1; printf "apply\\n" >> "$TEST_CALLS"\n')
             images = [root / 'one.png', root / 'two.png']
             for i, image in enumerate(images):
                 image.write_text(str(i))
@@ -68,3 +69,17 @@ PALETTE
                 template.write('\n')
             select(images[0])
             self.assertEqual(calls.read_text().splitlines()[-2:], ['generate', 'apply'])
+
+            # A second desktop query would still return image zero.
+            executable(bins / 'osascript', 'echo true\n')
+            executable(cache / ('wallpaper-' + version), """
+if [ "${1:-}" = true ]; then
+    echo "$HOME/two.png"
+else
+    cat "$TEST_SELECTED"
+fi
+""")
+            calls.write_text('')
+            subprocess.run(['/bin/sh', str(config / 'plugins/wallpaper.sh'), '--toggle'],
+                           env=env, check=True, capture_output=True)
+            self.assertEqual(calls.read_text().splitlines(), ['generate', 'apply'])

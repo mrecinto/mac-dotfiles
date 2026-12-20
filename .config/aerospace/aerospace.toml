@@ -9,8 +9,8 @@ gaps.inner.vertical = 6
 gaps.outer.left = 10
 gaps.outer.right = 10
 gaps.outer.bottom = 10
-# Reserve the 40px SketchyBar plus the same 10px outer gap.
-gaps.outer.top = 50
+# Reserve the 44px SketchyBar plus the same 10px outer gap.
+gaps.outer.top = 54
 
 # ============================================================
 # CALLBACKS
@@ -39,6 +39,7 @@ alt-v = 'layout floating tiling'
 
 # Keep Alt+C and Alt+Tab on their existing Mac actions.
 alt-n = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh new'
+alt-t = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh new-search'
 alt-f = 'fullscreen'
 alt-esc = 'exec-and-forget pkill -URG -x sb-menu-bridge'
 alt-shift-r = ['reload-config', 'exec-and-forget sketchybar --reload']
@@ -59,10 +60,13 @@ alt-tab = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh toggle-speci
 # Previous numbered workspace
 alt-backtick = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh previous-numbered'
 
-# Cycle occupied numbered workspaces on this monitor, wrapping at either end.
+alt-semicolon = 'exec-and-forget pkill -USR1 -x sb-menu-bridge'
+
+# Cycle occupied workspaces on this monitor, including letters only when expanded.
 alt-leftSquareBracket = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/workspace.sh occupied prev'
 alt-rightSquareBracket = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/workspace.sh occupied next'
-
+alt-shift-leftSquareBracket = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh swap left'
+alt-shift-rightSquareBracket = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh swap right'
 
 # ============================================================
 # MOVE CURRENT WORKSPACE TO NEXT MONITOR
@@ -123,23 +127,23 @@ alt-cmd-l = 'move-workspace-to-monitor right'
 # SPECIAL WORKSPACES
 # ============================================================
 
-alt-w = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh special W'
-alt-a = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh special A'
-alt-s = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh special S'
-alt-d = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh special D'
-alt-i = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh special I'
-alt-o = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh special O'
+alt-w = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh letter W'
+alt-a = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh letter A'
+alt-s = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh letter S'
+alt-d = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh letter D'
+alt-i = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh letter I'
+alt-o = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh letter O'
 
 # ============================================================
 # MOVE WINDOW TO SPECIAL WORKSPACE
 # ============================================================
 
-alt-shift-w = 'move-node-to-workspace W'
-alt-shift-a = 'move-node-to-workspace A'
-alt-shift-s = 'move-node-to-workspace S'
-alt-shift-d = 'move-node-to-workspace D'
-alt-shift-i = 'move-node-to-workspace I'
-alt-shift-o = 'move-node-to-workspace O'
+alt-shift-w = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move-letter W'
+alt-shift-a = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move-letter A'
+alt-shift-s = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move-letter S'
+alt-shift-d = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move-letter D'
+alt-shift-i = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move-letter I'
+alt-shift-o = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move-letter O'
 
 # ============================================================
 # NUMBERED WORKSPACES

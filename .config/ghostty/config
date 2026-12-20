@@ -15,9 +15,9 @@ macos-titlebar-style = hidden
 theme = light:Catppuccin Latte,dark:Catppuccin Mocha
 config-file = ?~/Library/Caches/sketchybar-theme/ghostty.conf
 
-# Subtle wallpaper visibility with softened details behind the terminal.
-background-opacity = 0.90
-background-blur = 20
+# Frosted glass with diffuse wallpaper colors behind the text.
+background-opacity = 0.80
+background-blur = 50
 
 
 # ============================================================
@@ -47,3 +47,27 @@ keybind = ctrl+digit6=text:\x026
 keybind = ctrl+digit7=text:\x027
 keybind = ctrl+digit8=text:\x028
 keybind = ctrl+digit9=text:\x029
+
+# Command shortcuts travel through tmux as F12 followed by a digit or semicolon.
+keybind = cmd+1=text:\x1b[24~1
+keybind = cmd+digit1=text:\x1b[24~1
+keybind = cmd+2=text:\x1b[24~2
+keybind = cmd+digit2=text:\x1b[24~2
+keybind = cmd+3=text:\x1b[24~3
+keybind = cmd+digit3=text:\x1b[24~3
+keybind = cmd+4=text:\x1b[24~4
+keybind = cmd+digit4=text:\x1b[24~4
+keybind = cmd+5=text:\x1b[24~5
+keybind = cmd+digit5=text:\x1b[24~5
+keybind = cmd+6=text:\x1b[24~6
+keybind = cmd+digit6=text:\x1b[24~6
+keybind = cmd+7=text:\x1b[24~7
+keybind = cmd+digit7=text:\x1b[24~7
+keybind = cmd+8=text:\x1b[24~8
+keybind = cmd+digit8=text:\x1b[24~8
+keybind = cmd+9=text:\x1b[24~9
+keybind = cmd+digit9=text:\x1b[24~9
+keybind = cmd+semicolon=text:\x1b[24~;
+keybind = cmd+;=text:\x1b[24~;
+# Only active while a tmux Neovim pane has focus.
+keybind = nvim-tmux/cmd+w=text:\x1b[24~w

@@ -99,6 +99,45 @@ class HistoryTests(unittest.TestCase):
         order.write_text('2 2 1 4 5 6 7 8 9 10')
         self.assertEqual(workspace.tab_order(), workspace.NUMBERED)
 
+    @patch('subprocess.run')
+    def test_swap_visible_numbers_preserves_focus_and_edges(self, signal):
+        (self.directory / 'Library/Caches').mkdir(parents=True)
+        self.client.current = '1'
+        self.navigate('swap', 'left')
+        signal.assert_not_called()
+        self.client.current = '2'
+        self.navigate('swap', 'right')
+        self.assertEqual(self.client.moves, [])
+        self.assertEqual([i for i in workspace.tab_order() if i in self.client.occupied], ['5', '2', '10'])
+        self.navigate('swap', 'left')
+        self.assertEqual(workspace.tab_order(), workspace.NUMBERED)
+        self.assertEqual(signal.call_count, 2)
+
+    @patch('subprocess.run')
+    def test_special_swap_preserves_labels_and_routes_shortcuts(self, signal):
+        marker = self.directory / 'Library/Caches/aerospace-special-expanded'
+        marker.parent.mkdir(parents=True)
+        self.client.current = 'W'
+        self.navigate('swap', 'right')
+        signal.assert_not_called()
+        marker.write_text(str(workspace.os.getpid()))
+        self.navigate('swap', 'left')
+        signal.assert_not_called()
+        self.navigate('swap', 'right')
+        self.assertEqual(self.client.moves, [])
+        self.assertEqual(workspace.label('W', workspace.tab_order()), 'A')
+        self.assertEqual(workspace.tab_order(True), tuple('AWSDIO'))
+        self.client.occupied.append('A')
+        self.navigate('occupied', 'prev')
+        self.assertEqual(self.client.current, 'A')
+        self.navigate('letter', 'A')
+        self.assertEqual(self.client.current, 'W')
+        client = Mock()
+        workspace.navigate(client, 'move-letter', 'W', self.directory)
+        client.command.assert_called_once_with('move-node-to-workspace', 'A')
+        self.navigate('swap', 'left')
+        self.assertEqual(workspace.tab_order(True), workspace.SPECIAL)
+
     def test_reordered_cycle_and_new(self):
         with patch.object(workspace, 'tab_order', return_value=('2','10','5','4','1','3','6','7','8','9')):
             self.navigate('occupied', 'next')
@@ -159,6 +198,29 @@ class HistoryTests(unittest.TestCase):
                 self.client.current = current
                 self.navigate('occupied', direction)
                 self.assertEqual(self.client.current, expected)
+
+    def test_cycle_expanded_specials_and_collapse(self):
+        marker = self.directory / 'Library/Caches/aerospace-special-expanded'
+        marker.parent.mkdir(parents=True)
+        marker.write_text(str(workspace.os.getpid()))
+        self.client.occupied = ['O', 'D', 'W', '2', '10']
+        self.client.current = '10'
+        for expected in ['W', 'D', 'O', '2']:
+            self.navigate('occupied', 'next')
+            self.assertEqual(self.client.current, expected)
+        for expected in ['O', 'D', 'W', '10']:
+            self.navigate('occupied', 'prev')
+            self.assertEqual(self.client.current, expected)
+        self.navigate('occupied', 'next')
+        self.client.occupied = ['W']
+        self.navigate('occupied', 'next')
+        self.assertEqual(self.client.current, 'W')
+        marker.unlink()
+        self.client.occupied = ['W', 'D', '2', '10']
+        self.navigate('occupied', 'next')
+        self.assertEqual(self.client.current, '2')
+        self.navigate('occupied', 'prev')
+        self.assertEqual(self.client.current, '10')
 
     def test_empty_or_only_current_does_not_switch(self):
         for occupied in ([], ['2']):

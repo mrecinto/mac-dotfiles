@@ -3,7 +3,7 @@ PLUGIN_DIR="$CONFIG_DIR/plugins"
 . "$CONFIG_DIR/theme/colors.sh"
 
 # Keep a fixed window layer: switching topmost during a slide recreates the bar.
-export BAR_HEIGHT=40 BAR_FONT_SIZE=18 APP_ICON_SCALE=0.55
+export BAR_HEIGHT=44 BAR_FONT_SIZE=19 APP_ICON_SCALE=0.60
 button_height=$((BAR_HEIGHT - 8))
 sketchybar --bar position=top height="$BAR_HEIGHT" color=0x00000000 blur_radius=0 \
   border_width=0 corner_radius=0 padding_left=0 padding_right=16 topmost=on
@@ -18,7 +18,7 @@ sketchybar --default padding_left=10 padding_right=10 \
   icon.padding_left=0 icon.padding_right=5 label.padding_left=0 label.padding_right=0
 
 # Empty tabs, + and the special toggle share a centered base width.
-export SPECIAL_WIDTH=34
+export SPECIAL_WIDTH=36
 add_workspace_button() {
   local name="$1" sid="$2"
   sketchybar --add item "$name" left --set "$name" \
@@ -50,29 +50,41 @@ for sid in W A S D I O; do
   add_workspace_button "special.$sid" "$sid"
 done
 
-sketchybar --add item front_app center --set front_app icon.drawing=off \
-  label.max_chars=32 update_freq=3 script="/bin/sh \"$PLUGIN_DIR/front_app.sh\"" \
-  --subscribe front_app front_app_switched
 
+sketchybar --add event palette_applied
 # Right items are added from the outside inward.
-sketchybar --add item appearance right --set appearance icon=◐ label.drawing=off \
+sketchybar --add event appearance_changed AppleInterfaceThemeChangedNotification \
+  --add item appearance right --set appearance label.drawing=off \
+    script="/bin/sh \"$PLUGIN_DIR/appearance.sh\"" \
     icon.width="$SPECIAL_WIDTH" icon.align=center icon.padding_left=7 icon.padding_right=7 \
     background.drawing=on background.height="$button_height" background.corner_radius=4 \
-    background.color=0x00000000 background.border_width=1 background.border_color="$SURFACE_VARIANT" \
-    click_script="osascript -e 'tell application \"System Events\" to tell appearance preferences to set dark mode to not dark mode'" \
+    background.color=0x00000000 background.border_width=0 \
+    click_script="/bin/sh \"$PLUGIN_DIR/appearance.sh\" --click" \
+  --subscribe appearance appearance_changed system_woke \
   --add item clock right --set clock icon.drawing=off update_freq=10 \
     script="$PLUGIN_DIR/clock.sh" \
   --add item volume right --set volume script="$PLUGIN_DIR/volume.sh" \
   --subscribe volume volume_change \
+  --add item bluetooth right --set bluetooth icon=󰂯 icon.color=0xff64b5ff update_freq=15 label.drawing=off \
+    popup.align=right popup.background.color="$BACKGROUND" popup.background.corner_radius=6 \
+    popup.background.border_width=1 popup.background.border_color="$SURFACE_VARIANT" \
+    script="$PLUGIN_DIR/bluetooth.sh" --subscribe bluetooth palette_applied mouse.clicked mouse.exited.global system_woke \
   --add item network right --set network icon=󰖩 label.drawing=off update_freq=15 \
     script="/bin/sh \"$PLUGIN_DIR/network.sh\"" \
   --subscribe network system_woke wifi_change \
   --add item battery right --set battery update_freq=120 script="$PLUGIN_DIR/battery.sh" \
-  --subscribe battery system_woke power_source_change
+  --subscribe battery palette_applied system_woke power_source_change mouse.entered mouse.exited \
+  --set battery popup.background.color="$BACKGROUND" popup.background.corner_radius=6 \
+    popup.background.border_width=1 popup.background.border_color="$SURFACE_VARIANT" \
+  --add item battery.time popup.battery --set battery.time icon.drawing=off \
+    label="Calculating…" label.font="JetBrainsMono Nerd Font:Regular:14.0"
 
+sketchybar --add event palette_changed \
+  --add item palette_transition left --set palette_transition drawing=off updates=on \
+  script='[ "$SENDER" = palette_changed ] && pkill -USR2 -x sb-menu-bridge' \
+  --subscribe palette_transition palette_changed
 sketchybar --add event aerospace_workspace_change --add event bar_revealed
 sketchybar --add event workspace_window_dropped
-sketchybar --subscribe front_app aerospace_workspace_change
 sketchybar --add item workspace_state left --set workspace_state drawing=off \
   updates=on update_freq=5 script="pkill -WINCH -x sb-menu-bridge" \
   --subscribe workspace_state front_app_switched aerospace_workspace_change bar_revealed workspace_window_dropped

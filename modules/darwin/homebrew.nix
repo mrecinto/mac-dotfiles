@@ -11,6 +11,7 @@
     };
     taps = [ "homebrew-zathura/zathura" "nikitabobko/tap" "rbstp/tap" "felixkratz/formulae" ];
     brews = [
+      "blueutil"
       "cmake"
       "fd"
       "felixkratz/formulae/sketchybar"
