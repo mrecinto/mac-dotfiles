@@ -7,6 +7,7 @@ import struct
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch, Mock
 
 SOURCE = Path(__file__).resolve().parents[1] / '.config/aerospace/scripts/workspace.py'
 spec = importlib.util.spec_from_file_location('workspace', SOURCE)
@@ -24,6 +25,10 @@ class FakeAeroSpace:
     def command(self, *args):
         if args[:2] == ('list-workspaces', '--focused'):
             return self.current + '|' + self.monitor
+        if args == ('list-workspaces', '--monitor', 'all', '--empty', 'no'):
+            return '\n'.join(self.occupied)
+        if args == ('list-workspaces', '--monitor', 'all', '--visible'):
+            return self.current + '\n1'
         if args[:2] == ('list-workspaces', '--monitor'):
             assert args[2] == self.monitor
             return '\n'.join(self.occupied)
@@ -42,6 +47,64 @@ class HistoryTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.directory = Path(self.temporary.name)
         self.client = FakeAeroSpace()
+        home = patch.dict(workspace.os.environ, HOME=str(self.directory))
+        home.start()
+        self.addCleanup(home.stop)
+
+    def test_jump_past_last_opens_next_and_records_actual_destination(self):
+        self.client.occupied = ['1', '2', '3', 'W']
+        self.navigate('slot', '5')
+        self.assertEqual(self.client.moves, ['4'])
+        self.assertEqual(self.history()[:2], ['4', '2'])
+        self.navigate('previous-numbered')
+        self.assertEqual(self.client.current, '2')
+
+    def test_empty_slot_does_not_raise_the_limit(self):
+        self.client.occupied = ['1', '2', '3', 'W']
+        for key in ('5', '5', '8', '10'):
+            self.navigate('slot', key)
+        self.navigate('new')
+        self.assertEqual(self.client.moves, ['4'])
+        self.assertEqual(self.history()[:2], ['4', '2'])
+        self.client.occupied.append('4')
+        self.navigate('slot', '10')
+        self.assertEqual(self.client.moves, ['4', '5'])
+
+    def test_existing_slot_after_gap_is_still_direct(self):
+        self.client.occupied = ['1', '2', '5']
+        self.navigate('slot', '5')
+        self.assertEqual(self.client.current, '5')
+
+    def test_jump_from_special_uses_displayed_order(self):
+        self.client.current = 'W'
+        self.client.occupied = ['1', '2', '9', 'W']
+        order = ('9', '2', '1', '7', '5', '6', '4', '8', '3', '10')
+        with patch.object(workspace, 'tab_order', return_value=order):
+            self.navigate('slot', '10')
+            self.assertEqual(self.client.current, '7')
+            self.assertEqual(workspace.label(self.client.current, order), '4')
+
+    def test_reordered_slot_routes_focus_move_and_return(self):
+        order = self.directory / 'Library/Caches/aerospace-tab-order'
+        order.parent.mkdir(parents=True)
+        order.write_text('2 3 1 4 5 6 7 8 9 10')
+        self.navigate('slot', '3')
+        self.assertEqual(self.client.current, '1')
+        self.assertEqual(workspace.label('1', workspace.tab_order()), '3')
+        client = Mock()
+        workspace.navigate(client, 'move', '3', self.directory)
+        client.command.assert_called_once_with('move-node-to-workspace', '1')
+        self.navigate('previous-numbered')
+        self.assertEqual(self.client.current, '2')
+        order.write_text('2 2 1 4 5 6 7 8 9 10')
+        self.assertEqual(workspace.tab_order(), workspace.NUMBERED)
+
+    def test_reordered_cycle_and_new(self):
+        with patch.object(workspace, 'tab_order', return_value=('2','10','5','4','1','3','6','7','8','9')):
+            self.navigate('occupied', 'next')
+            self.assertEqual(self.client.current, '10')
+            self.navigate('new')
+            self.assertEqual(self.client.current, '4')
 
     def navigate(self, action, target=''):
         workspace.validate(action, target)
@@ -116,6 +179,16 @@ class HistoryTests(unittest.TestCase):
         (self.directory / 'monitor-1').write_text('bogus\n100\nZ\n999\n')
         self.navigate('numbered', '2')
         self.assertEqual(self.history(), ['2', '', '', ''])
+        self.assertEqual(self.client.moves, [])
+
+    def test_new_skips_visible_and_occupied_and_records_history(self):
+        self.navigate('new')
+        self.navigate('previous-numbered')
+        self.assertEqual(self.client.moves, ['3', '2'])
+
+    def test_new_at_capacity_does_nothing(self):
+        self.client.occupied = workspace.NUMBERED
+        self.navigate('new')
         self.assertEqual(self.client.moves, [])
 
     def test_missing_history_toggle_is_noop(self):

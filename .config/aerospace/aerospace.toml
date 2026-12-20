@@ -9,8 +9,8 @@ gaps.inner.vertical = 6
 gaps.outer.left = 10
 gaps.outer.right = 10
 gaps.outer.bottom = 10
-# Reserve the 36px SketchyBar plus the same 10px outer gap.
-gaps.outer.top = 46
+# Reserve the 40px SketchyBar plus the same 10px outer gap.
+gaps.outer.top = 50
 
 # ============================================================
 # CALLBACKS
@@ -36,6 +36,16 @@ alt-q = '''exec-and-forget osascript -e 'tell application "Ghostty" to new windo
 alt-shift-q = 'close'
 
 alt-v = 'layout floating tiling'
+
+# Keep Alt+C and Alt+Tab on their existing Mac actions.
+alt-n = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh new'
+alt-f = 'fullscreen'
+alt-esc = 'exec-and-forget pkill -URG -x sb-menu-bridge'
+alt-shift-r = ['reload-config', 'exec-and-forget sketchybar --reload']
+alt-shift-p = 'mode gaming'
+alt-shift-tab = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh overview'
+alt-ctrl-tab = 'exec-and-forget open -a "Mission Control"'
+alt-ctrl-shift-q = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh close "$(aerospace list-workspaces --focused)"'
 
 alt-c = 'exec-and-forget python3 ~/.config/aerospace/scripts/zen-window.py'
 
@@ -135,41 +145,45 @@ alt-shift-o = 'move-node-to-workspace O'
 # NUMBERED WORKSPACES
 # ============================================================
 
-alt-1 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh numbered 1'
-alt-2 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh numbered 2'
-alt-3 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh numbered 3'
-alt-4 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh numbered 4'
-alt-5 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh numbered 5'
-alt-6 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh numbered 6'
-alt-7 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh numbered 7'
-alt-8 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh numbered 8'
-alt-9 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh numbered 9'
-alt-0 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh numbered 10'
+alt-1 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh slot 1'
+alt-2 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh slot 2'
+alt-3 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh slot 3'
+alt-4 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh slot 4'
+alt-5 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh slot 5'
+alt-6 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh slot 6'
+alt-7 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh slot 7'
+alt-8 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh slot 8'
+alt-9 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh slot 9'
+alt-0 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh slot 10'
 
 # ============================================================
 # MOVE WINDOW TO NUMBERED WORKSPACE
 # ============================================================
 
-alt-shift-1 = 'move-node-to-workspace 1'
-alt-shift-2 = 'move-node-to-workspace 2'
-alt-shift-3 = 'move-node-to-workspace 3'
-alt-shift-4 = 'move-node-to-workspace 4'
-alt-shift-5 = 'move-node-to-workspace 5'
-alt-shift-6 = 'move-node-to-workspace 6'
-alt-shift-7 = 'move-node-to-workspace 7'
-alt-shift-8 = 'move-node-to-workspace 8'
-alt-shift-9 = 'move-node-to-workspace 9'
-alt-shift-0 = 'move-node-to-workspace 10'
+alt-shift-1 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move 1'
+alt-shift-2 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move 2'
+alt-shift-3 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move 3'
+alt-shift-4 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move 4'
+alt-shift-5 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move 5'
+alt-shift-6 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move 6'
+alt-shift-7 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move 7'
+alt-shift-8 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move 8'
+alt-shift-9 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move 9'
+alt-shift-0 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh move 10'
 
 # Move every window in the current workspace and follow the group.
 # Existing destination windows stay there; AeroSpace may rearrange the layout.
-ctrl-alt-shift-1 = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/move-workspace-windows.sh 1'
-ctrl-alt-shift-2 = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/move-workspace-windows.sh 2'
-ctrl-alt-shift-3 = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/move-workspace-windows.sh 3'
-ctrl-alt-shift-4 = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/move-workspace-windows.sh 4'
-ctrl-alt-shift-5 = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/move-workspace-windows.sh 5'
-ctrl-alt-shift-6 = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/move-workspace-windows.sh 6'
-ctrl-alt-shift-7 = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/move-workspace-windows.sh 7'
-ctrl-alt-shift-8 = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/move-workspace-windows.sh 8'
-ctrl-alt-shift-9 = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/move-workspace-windows.sh 9'
-ctrl-alt-shift-0 = 'exec-and-forget /bin/bash ~/.config/aerospace/scripts/move-workspace-windows.sh 10'
+ctrl-alt-shift-1 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh group 1'
+ctrl-alt-shift-2 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh group 2'
+ctrl-alt-shift-3 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh group 3'
+ctrl-alt-shift-4 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh group 4'
+ctrl-alt-shift-5 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh group 5'
+ctrl-alt-shift-6 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh group 6'
+ctrl-alt-shift-7 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh group 7'
+ctrl-alt-shift-8 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh group 8'
+ctrl-alt-shift-9 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh group 9'
+ctrl-alt-shift-0 = 'exec-and-forget ~/.config/aerospace/scripts/workspace.sh group 10'
+
+# Release tiling shortcuts to games while keeping a way back.
+[mode.gaming.binding]
+alt-shift-p = 'mode main'

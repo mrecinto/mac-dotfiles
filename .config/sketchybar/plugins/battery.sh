@@ -2,12 +2,13 @@
 
 . "$CONFIG_DIR/theme/colors.sh"
 
-PERCENTAGE="$(pmset -g batt | grep -Eo "\d+%" | cut -d% -f1)"
-CHARGING="$(pmset -g batt | grep 'AC Power')"
-
-if [ "$PERCENTAGE" = "" ]; then
-  exit 0
-fi
+status=$(pmset -g batt) || exit 0
+case "$status" in
+  *%*) ;;
+  *) exec sketchybar --set "$NAME" drawing=off ;;
+esac
+charge=${status%%\%*}
+PERCENTAGE=${charge##*[!0-9]}
 
 case "${PERCENTAGE}" in
   9[0-9]|100) ICON=""
@@ -22,7 +23,7 @@ case "${PERCENTAGE}" in
 esac
 
 COLOR="$ON_BACKGROUND"
-if [ "$CHARGING" != "" ]; then
+if [ "${status#*AC Power}" != "$status" ]; then
   COLOR="$PRIMARY"
   ICON=""
 elif [ "$PERCENTAGE" -le 20 ]; then
@@ -31,4 +32,4 @@ fi
 
 # The item invoking this script (name $NAME) will get its icon and label
 # updated with the current battery status
-sketchybar --set "$NAME" icon="$ICON" label="${PERCENTAGE}%" icon.color="$COLOR" label.color="$COLOR"
+sketchybar --set "$NAME" icon="$ICON" drawing=on label="${PERCENTAGE}%" icon.color="$COLOR" label.color="$COLOR"
